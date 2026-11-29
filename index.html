@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlignDot — İnteraktif Sekans Hizalama (NW / SW) &amp; Dot Plot Görselleştirici</title>
+  <meta name="description" content="Client-side Needleman-Wunsch global and Smith-Waterman local sequence alignment (Gotoh affine gaps, BLOSUM62, DNA scoring) with interactive Dot Plot and DP matrix heatmap visualization." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-glyph" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+          <rect x="3" y="3" width="20" height="20" rx="4" stroke="#38bdf8" stroke-width="1.6" />
+          <line x1="6" y1="6" x2="14" y2="14" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round" />
+          <line x1="16" y1="15" x2="20" y2="20" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round" />
+          <line x1="18" y1="7" x2="13" y2="12" stroke="#a78bfa" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div>
+        <h1>AlignDot</h1>
+        <p class="subtitle">Needleman–Wunsch / Smith–Waterman Hizalama · Gotoh Afin Boşluk &amp; İnteraktif Dot Plot</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnLoadSample" class="btn btn-primary" type="button">Örnek Sekans Yükle</button>
+      <select id="presetSelect" class="select-compact" aria-label="Örnek sekans çifti">
+        <option value="hbb_indel">DNA: İnsan vs Şempanze HBB (İndel &amp; SNP)</option>
+        <option value="repeats">DNA: Tandem Tekrar &amp; Ters Tekrar (İnversiyon)</option>
+        <option value="hba_protein">Protein: İnsan vs Fare Hemoglobin α (BLOSUM62)</option>
+      </select>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Two Sequences & Alignment/DotPlot Controls -->
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>1. Sekans Çifti (FASTA / Ham)</h2>
+          <span class="badge" id="typeBadge">DNA</span>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="seq1Input">Sekans 1 (Yatay Eksen / X)</label>
+            <span class="mini-pill" id="len1Pill">0</span>
+          </div>
+          <textarea id="seq1Input" class="code-area" rows="4" spellcheck="false" placeholder=">Sekans_1&#10;ATGGCTAGC..."></textarea>
+        </div>
+
+        <div class="field" style="margin-top:10px;">
+          <div class="label-row">
+            <label for="seq2Input">Sekans 2 (Dikey Eksen / Y)</label>
+            <span class="mini-pill" id="len2Pill">0</span>
+          </div>
+          <textarea id="seq2Input" class="code-area" rows="4" spellcheck="false" placeholder=">Sekans_2&#10;ATGGCTAGC..."></textarea>
+        </div>
+
+        <div id="seqAlert" class="alert hidden" role="alert"></div>
+
+        <div class="panel-head sub-head">
+          <h2>2. Hizalama Algoritması &amp; Skorlama</h2>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="algoSelect">Algoritma</label>
+            <select id="algoSelect" class="select-full">
+              <option value="nw">Needleman–Wunsch (Global)</option>
+              <option value="sw">Smith–Waterman (Lokal)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="molTypeSelect">Sekans Tipi</label>
+            <select id="molTypeSelect" class="select-full">
+              <option value="dna">DNA / RNA (Eşleşme / Uyumsuzluk)</option>
+              <option value="protein">Protein (BLOSUM62 Matrisi)</option>
+            </select>
+          </div>
+          <div class="field" id="dnaMatchWrap">
+            <label for="matchScore">Eşleşme (Match)</label>
+            <input type="number" id="matchScore" min="1" max="10" value="2" />
+          </div>
+          <div class="field" id="dnaMismatchWrap">
+            <label for="mismatchScore">Uyumsuzluk (Mismatch)</label>
+            <input type="number" id="mismatchScore" min="-10" max="0" value="-1" />
+          </div>
+          <div class="field">
+            <label for="gapOpen">Boşluk Açma (Gap Open)</label>
+            <input type="number" id="gapOpen" min="-20" max="-1" value="-3" />
+          </div>
+          <div class="field">
+            <label for="gapExtend">Boşluk Uzatma (Gap Ext)</label>
+            <input type="number" id="gapExtend" min="-10" max="-1" value="-1" />
+          </div>
+        </div>
+
+        <div class="panel-head sub-head">
+          <h2>3. Dot Plot Parametreleri</h2>
+        </div>
+
+        <div class="slider-stack">
+          <div class="slider-item">
+            <div class="label-row">
+              <label for="dotWindow">Pencere Boyutu (Window, w)</label>
+              <strong id="dotWindowVal">7</strong>
+            </div>
+            <input type="range" id="dotWindow" min="1" max="15" step="1" value="7" />
+          </div>
+          <div class="slider-item">
+            <div class="label-row">
+              <label for="dotThresh">Eşik / Hassasiyet (Threshold, t)</label>
+              <strong id="dotThreshVal">6 / 7</strong>
+            </div>
+            <input type="range" id="dotThresh" min="1" max="15" step="1" value="6" />
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="chkShowPath" checked />
+            <span>Optimal DP hizalama yolunu Dot Plot üzerinde çiz (Altın)</span>
+          </label>
+          <label class="check-row" id="revCompWrap">
+            <input type="checkbox" id="chkShowRevComp" checked />
+            <span>Ters-tamamlayıcı / inversiyon diyagonallerini göster (Mor)</span>
+          </label>
+        </div>
+
+        <button type="button" id="btnAlign" class="btn btn-accent">Hizala &amp; Dot Plot Çiz</button>
+      </section>
+    </aside>
+
+    <!-- Right Column: KPIs, Dot Plot + DP Heatmap, Formatted Alignment -->
+    <section class="main-col">
+      <!-- KPI Strip -->
+      <div class="kpi-grid">
+        <div class="kpi">
+          <span class="kpi-label">Optimal Hizalama Skoru</span>
+          <strong class="kpi-val" id="kpiScore">—</strong>
+          <span class="kpi-sub" id="kpiAlgoLabel">Needleman–Wunsch</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Özdeşlik (Identity)</span>
+          <strong class="kpi-val" id="kpiIdentity">—</strong>
+          <span class="kpi-sub" id="kpiIdentCounts">0 / 0</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Benzerlik (Similarity)</span>
+          <strong class="kpi-val" id="kpiSimilarity">—</strong>
+          <span class="kpi-sub" id="kpiAlignSpan">Koordinat: —</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Boşluk Oranı (Gaps)</span>
+          <strong class="kpi-val" id="kpiGaps">—</strong>
+          <span class="kpi-sub" id="kpiGapOpens">0 boşluk açılımı</span>
+        </div>
+      </div>
+
+      <!-- Visuals Row: Dot Plot + DP Score Heatmap -->
+      <div class="visual-grid">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>İnteraktif Nokta Grafiği (Dot Plot)</h2>
+            <button type="button" id="btnExportPNG" class="btn btn-outline btn-sm">PNG İndir</button>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="dotCanvas" width="460" height="460" aria-label="İnteraktif sekans nokta grafiği"></canvas>
+            <div id="dotTooltip" class="tooltip hidden" role="status"></div>
+          </div>
+          <p class="caption">Mavi noktalar ileri eşleşmeleri, mor çaprazlar ters-tamamlayıcı inversiyonları, altın çizgi optimal DP yolunu gösterir.</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>DP Skor Matrisi &amp; Geri İzleme (Traceback)</h2>
+            <span class="badge badge-muted" id="matrixDimBadge">0 × 0</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="dpCanvas" width="460" height="460" aria-label="Dinamik programlama skor matrisi ısı haritası"></canvas>
+          </div>
+          <p class="caption">Dinamik programlama tablosunun normalize ısı haritası (koyu → parlak mavi/altın) ve optimal geri izleme yolu.</p>
+        </section>
+      </div>
+
+      <!-- Formatted Pairwise Alignment Panel -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Çiftli Sekans Hizalama Görünümü</h2>
+          <div class="export-row">
+            <button type="button" id="btnExportCSV" class="btn btn-outline btn-sm">CSV İndir</button>
+            <button type="button" id="btnExportFASTA" class="btn btn-outline btn-sm">Hizalı FASTA İndir</button>
+          </div>
+        </div>
+        <div id="alignmentView" class="align-view" role="region" aria-label="Çiftli sekans hizalama çıktısı"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>AlignDot · Needleman–Wunsch (1970) · Smith–Waterman (1981) · Gotoh (1982) Afin Boşluk · NCBI BLOSUM62</span>
+  </footer>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
